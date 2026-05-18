@@ -3,7 +3,7 @@ use alani_audit::{
     AuditHasher, AuditQuery, AuditSegment, AuditSink, AuditStatus, AuditTraceContext,
     ComponentStatus, DataClass, FixtureHasher, ForensicBundle, MemoryAuditSink, QueryAccess,
     QueryDenialReason, RedactionState, SinkState, AUDIT_CATALOG, AUDIT_FEATURE_HASH_CHAIN,
-    AUDIT_KNOWN_FEATURES, MAX_AUDIT_LABEL_LEN, MAX_QUERY_RESULTS, ZERO_HASH,
+    AUDIT_KNOWN_FEATURES, AUDIT_SCHEMA_VERSION, MAX_AUDIT_LABEL_LEN, MAX_QUERY_RESULTS, ZERO_HASH,
 };
 
 fn event(
@@ -32,6 +32,8 @@ fn repository_identity_and_catalog_are_stable() {
         alani_audit::module_names(),
         &["event", "sink", "hash_chain", "query"]
     );
+    assert_eq!(AUDIT_SCHEMA_VERSION, "alani.audit.v1");
+    assert_eq!(AUDIT_CATALOG.schema_version, AUDIT_SCHEMA_VERSION);
     assert_eq!(audit_catalog(), AUDIT_CATALOG);
     assert_eq!(audit_catalog().validate(), Ok(()));
     assert_eq!(
@@ -41,6 +43,14 @@ fn repository_identity_and_catalog_are_stable() {
     assert_eq!(AUDIT_KNOWN_FEATURES & !audit_catalog().features, 0);
     assert_eq!(audit_catalog().max_label_len, MAX_AUDIT_LABEL_LEN);
     assert_eq!(audit_catalog().max_query_results, MAX_QUERY_RESULTS);
+    assert_eq!(
+        alani_audit::AuditCatalog {
+            features: AUDIT_KNOWN_FEATURES | (1 << 63),
+            ..audit_catalog()
+        }
+        .validate(),
+        Err(AuditError::ReservedBits)
+    );
 }
 
 #[test]
@@ -84,6 +94,19 @@ fn events_validate_required_fields_trace_and_redaction() {
         .with_time(1, 1)
         .validate(),
         Err(AuditError::MissingField)
+    );
+    assert_eq!(
+        AuditEvent::new(
+            4,
+            0,
+            AuditEventKind::AuditQuery,
+            "bad principal",
+            "audit_query",
+            "segment"
+        )
+        .with_time(1, 1)
+        .validate(),
+        Err(AuditError::InvalidLabel)
     );
     assert_eq!(
         AuditEvent::new(
@@ -136,6 +159,10 @@ fn hash_chain_appends_verifies_and_detects_tampering() {
     assert_eq!(proof.record_count, 2);
     assert_eq!(proof.tip_hash, second.record_hash);
     assert_eq!(proof.validate(), Ok(()));
+    assert_eq!(
+        segment.seal(alani_audit::DigestAlgorithm::External),
+        Err(AuditError::UnsupportedAlgorithm)
+    );
 
     let mut tampered = second;
     tampered.record_hash = ZERO_HASH;
@@ -248,6 +275,26 @@ fn queries_fail_closed_and_return_bounded_results() {
             QueryAccess::PUBLIC_READER
         ),
         Err(AuditError::AccessDenied)
+    );
+
+    let secret_without_sensitive = QueryAccess {
+        may_read_public: true,
+        may_read_sensitive: false,
+        may_read_secret: true,
+        may_query_denials: true,
+    };
+    assert_eq!(
+        AuditQuery::range(0, 10)
+            .with_max_data_class(DataClass::Secret)
+            .evaluate_access(secret_without_sensitive)
+            .reason,
+        Some(QueryDenialReason::SensitiveData)
+    );
+    assert_eq!(
+        AuditQuery::range(0, 10)
+            .with_principal("bad principal")
+            .validate(),
+        Err(AuditError::InvalidLabel)
     );
 
     let denial_event = public_denial_query

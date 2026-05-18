@@ -14,3 +14,6 @@ jobs:
       - run: cargo fmt -- --check
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: cargo test --all-features
+      - run: cargo test --no-default-features
+      - run: cargo check --no-default-features
+      - run: python3 tools/validate_audit_examples.py

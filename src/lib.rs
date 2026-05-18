@@ -12,8 +12,9 @@ pub mod query;
 pub mod sink;
 
 pub use event::{
-    AuditDecision, AuditEvent, AuditEventKind, AuditStatus, AuditTraceContext, DataClass,
-    EventDescriptor, RedactionState, INVALID_EVENT_ID, MAX_AUDIT_LABEL_LEN,
+    validate_audit_label, AuditDecision, AuditEvent, AuditEventKind, AuditStatus,
+    AuditTraceContext, DataClass, EventDescriptor, RedactionState, INVALID_EVENT_ID,
+    MAX_AUDIT_LABEL_LEN,
 };
 pub use hash_chain::{
     AuditHash, AuditHasher, AuditProof, AuditRecord, AuditSegment, DigestAlgorithm, FixtureHasher,
@@ -34,6 +35,9 @@ pub const REPOSITORY: &str = "alani-audit";
 
 /// Crate version.
 pub const VERSION: &str = "0.1.0";
+
+/// Machine-readable audit contract schema version.
+pub const AUDIT_SCHEMA_VERSION: &str = "alani.audit.v1";
 
 /// Public module names exposed by this crate.
 pub const MODULES: &[&str] = &["event", "sink", "hash_chain", "query"];
@@ -109,6 +113,8 @@ pub enum AuditError {
     MissingField,
     /// A bounded field exceeded its documented limit.
     FieldTooLong,
+    /// A stable label contained a disallowed character.
+    InvalidLabel,
     /// Trace context had only one identifier populated.
     InvalidTrace,
     /// Redaction state is incompatible with the data class.
@@ -135,6 +141,8 @@ pub enum AuditError {
     SinkClosed,
     /// Internal invariant failed.
     Internal,
+    /// Reserved feature or metadata bits were supplied.
+    ReservedBits,
 }
 
 impl AuditError {
@@ -144,6 +152,7 @@ impl AuditError {
             Self::InvalidEvent => "invalid_event",
             Self::MissingField => "missing_field",
             Self::FieldTooLong => "field_too_long",
+            Self::InvalidLabel => "invalid_label",
             Self::InvalidTrace => "invalid_trace",
             Self::InvalidRedaction => "invalid_redaction",
             Self::OutOfOrder => "out_of_order",
@@ -157,6 +166,7 @@ impl AuditError {
             Self::InvalidProof => "invalid_proof",
             Self::SinkClosed => "sink_closed",
             Self::Internal => "internal",
+            Self::ReservedBits => "reserved_bits",
         }
     }
 
@@ -168,6 +178,7 @@ impl AuditError {
                 | Self::HashMismatch
                 | Self::AccessDenied
                 | Self::UnsupportedAlgorithm
+                | Self::ReservedBits
         )
     }
 }
@@ -175,6 +186,8 @@ impl AuditError {
 /// Compact root view of the audit crate contract.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AuditCatalog {
+    /// Public schema version for machine-readable audit metadata.
+    pub schema_version: &'static str,
     /// Repository name.
     pub repository: &'static str,
     /// Crate version.
@@ -190,6 +203,7 @@ pub struct AuditCatalog {
 impl AuditCatalog {
     /// Current audit catalog.
     pub const CURRENT: Self = Self {
+        schema_version: AUDIT_SCHEMA_VERSION,
         repository: REPOSITORY,
         version: VERSION,
         features: AUDIT_KNOWN_FEATURES,
@@ -204,11 +218,11 @@ impl AuditCatalog {
 
     /// Validates the catalog metadata.
     pub const fn validate(self) -> AuditResult<()> {
-        if self.repository.is_empty() || self.version.is_empty() {
+        if self.schema_version.is_empty() || self.repository.is_empty() || self.version.is_empty() {
             return Err(AuditError::MissingField);
         }
         if self.features & !AUDIT_KNOWN_FEATURES != 0 {
-            return Err(AuditError::InvalidEvent);
+            return Err(AuditError::ReservedBits);
         }
         if self.max_label_len == 0 || self.max_query_results == 0 {
             return Err(AuditError::InvalidEvent);

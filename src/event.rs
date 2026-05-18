@@ -12,6 +12,30 @@ pub const MAX_AUDIT_LABEL_LEN: usize = 128;
 /// Maximum event identifier value reserved for invalid placeholders.
 pub const INVALID_EVENT_ID: u128 = 0;
 
+/// Validates a stable audit label.
+pub const fn validate_audit_label(label: &str) -> AuditResult<()> {
+    if label.is_empty() {
+        return Err(AuditError::MissingField);
+    }
+    if label.len() > MAX_AUDIT_LABEL_LEN {
+        return Err(AuditError::FieldTooLong);
+    }
+    let bytes = label.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        let valid = (byte >= b'A' && byte <= b'Z')
+            || (byte >= b'a' && byte <= b'z')
+            || (byte >= b'0' && byte <= b'9')
+            || matches!(byte, b':' | b'_' | b'-' | b'.' | b'/' | b'@');
+        if !valid {
+            return Err(AuditError::InvalidLabel);
+        }
+        index += 1;
+    }
+    Ok(())
+}
+
 /// Stable trace context copied from observability/syscall layers when present.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -354,19 +378,17 @@ impl<'a> AuditEvent<'a> {
         if self.timestamp_ns == 0 && self.monotonic_counter == 0 {
             return Err(AuditError::MissingField);
         }
-        if self.principal.is_empty()
-            || self.component.is_empty()
-            || self.operation.is_empty()
-            || self.resource.is_empty()
-        {
-            return Err(AuditError::MissingField);
+        if let Err(error) = validate_audit_label(self.principal) {
+            return Err(error);
         }
-        if self.principal.len() > MAX_AUDIT_LABEL_LEN
-            || self.component.len() > MAX_AUDIT_LABEL_LEN
-            || self.operation.len() > MAX_AUDIT_LABEL_LEN
-            || self.resource.len() > MAX_AUDIT_LABEL_LEN
-        {
-            return Err(AuditError::FieldTooLong);
+        if let Err(error) = validate_audit_label(self.component) {
+            return Err(error);
+        }
+        if let Err(error) = validate_audit_label(self.operation) {
+            return Err(error);
+        }
+        if let Err(error) = validate_audit_label(self.resource) {
+            return Err(error);
         }
         match self.trace.validate() {
             Ok(()) => self.validate_redaction(),

@@ -184,11 +184,39 @@ impl AuditProof {
         if self.first_sequence > self.last_sequence {
             return Err(AuditError::InvalidProof);
         }
-        if self.last_sequence - self.first_sequence + 1 != self.record_count {
-            return Err(AuditError::InvalidProof);
+        match self.last_sequence.checked_sub(self.first_sequence) {
+            Some(span) => match span.checked_add(1) {
+                Some(count) if count == self.record_count => Ok(()),
+                _ => Err(AuditError::InvalidProof),
+            },
+            None => Err(AuditError::InvalidProof),
         }
-        Ok(())
     }
+}
+
+fn checked_sequence(base_sequence: u64, offset: usize) -> AuditResult<u64> {
+    base_sequence
+        .checked_add(offset as u64)
+        .ok_or(AuditError::OutOfOrder)
+}
+
+fn checked_last_sequence(base_sequence: u64, len: usize) -> AuditResult<u64> {
+    if len == 0 {
+        return Err(AuditError::SegmentEmpty);
+    }
+    checked_sequence(base_sequence, len - 1)
+}
+
+fn validate_segment_algorithm<'a>(
+    records: impl Iterator<Item = &'a AuditRecord<'a>>,
+    algorithm: DigestAlgorithm,
+) -> AuditResult<()> {
+    for record in records {
+        if record.algorithm != algorithm {
+            return Err(AuditError::UnsupportedAlgorithm);
+        }
+    }
+    Ok(())
 }
 
 /// Append-only audit segment with fixed in-memory capacity.
@@ -273,7 +301,7 @@ impl<'a, const N: usize> AuditSegment<'a, N> {
         if self.len == N {
             return Err(AuditError::CapacityExceeded);
         }
-        let expected_sequence = self.base_sequence + self.len as u64;
+        let expected_sequence = checked_sequence(self.base_sequence, self.len)?;
         if event.sequence != expected_sequence {
             return Err(AuditError::OutOfOrder);
         }
@@ -288,11 +316,12 @@ impl<'a, const N: usize> AuditSegment<'a, N> {
         if self.len == 0 {
             return Err(AuditError::SegmentEmpty);
         }
+        validate_segment_algorithm(self.iter(), algorithm)?;
         self.sealed = true;
         Ok(AuditProof {
             segment_id: self.segment_id,
             first_sequence: self.base_sequence,
-            last_sequence: self.base_sequence + self.len as u64 - 1,
+            last_sequence: checked_last_sequence(self.base_sequence, self.len)?,
             record_count: self.len as u64,
             root_hash: ZERO_HASH,
             tip_hash: self.tip_hash(),
@@ -310,7 +339,7 @@ impl<'a, const N: usize> AuditSegment<'a, N> {
             if record.previous_hash != previous {
                 return Err(AuditError::HashMismatch);
             }
-            if record.event.sequence != self.base_sequence + index as u64 {
+            if record.event.sequence != checked_sequence(self.base_sequence, index)? {
                 return Err(AuditError::OutOfOrder);
             }
             record.verify_with(hasher)?;
@@ -319,7 +348,7 @@ impl<'a, const N: usize> AuditSegment<'a, N> {
         Ok(AuditProof {
             segment_id: self.segment_id,
             first_sequence: self.base_sequence,
-            last_sequence: self.base_sequence + self.len as u64 - 1,
+            last_sequence: checked_last_sequence(self.base_sequence, self.len)?,
             record_count: self.len as u64,
             root_hash: ZERO_HASH,
             tip_hash: previous,

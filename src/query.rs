@@ -5,7 +5,7 @@
 //! [`AuditQuery::denial_event`].
 
 use crate::event::{
-    AuditDecision, AuditEvent, AuditEventKind, DataClass, RedactionState, MAX_AUDIT_LABEL_LEN,
+    validate_audit_label, AuditDecision, AuditEvent, AuditEventKind, DataClass, RedactionState,
 };
 use crate::hash_chain::{AuditHash, AuditProof, AuditRecord, AuditSegment};
 use crate::{AuditError, AuditResult};
@@ -211,18 +211,18 @@ impl<'a> AuditQuery<'a> {
             return Err(AuditError::InvalidQuery);
         }
         if let Some(principal) = self.principal {
-            if principal.is_empty() || principal.len() > MAX_AUDIT_LABEL_LEN {
-                return Err(AuditError::InvalidQuery);
+            if let Err(error) = validate_audit_label(principal) {
+                return Err(error);
             }
         }
         if let Some(operation) = self.operation {
-            if operation.is_empty() || operation.len() > MAX_AUDIT_LABEL_LEN {
-                return Err(AuditError::InvalidQuery);
+            if let Err(error) = validate_audit_label(operation) {
+                return Err(error);
             }
         }
         if let Some(resource) = self.resource {
-            if resource.is_empty() || resource.len() > MAX_AUDIT_LABEL_LEN {
-                return Err(AuditError::InvalidQuery);
+            if let Err(error) = validate_audit_label(resource) {
+                return Err(error);
             }
         }
         Ok(())
@@ -233,10 +233,13 @@ impl<'a> AuditQuery<'a> {
         if !access.may_read_public {
             return QueryAuthorization::deny(QueryDenialReason::MissingReadAuthority);
         }
-        if matches!(self.max_data_class, DataClass::Sensitive) && !access.may_read_sensitive {
+        let requested_data_class = data_class_rank(self.max_data_class);
+        if requested_data_class >= data_class_rank(DataClass::Sensitive)
+            && !access.may_read_sensitive
+        {
             return QueryAuthorization::deny(QueryDenialReason::SensitiveData);
         }
-        if matches!(self.max_data_class, DataClass::Secret) && !access.may_read_secret {
+        if requested_data_class >= data_class_rank(DataClass::Secret) && !access.may_read_secret {
             return QueryAuthorization::deny(QueryDenialReason::SecretData);
         }
         if matches!(self.kind, Some(AuditEventKind::SecurityDenial)) && !access.may_query_denials {
@@ -377,6 +380,9 @@ pub fn query_segment<'a, 'q, const STORAGE: usize, const OUT: usize>(
     access: QueryAccess,
 ) -> AuditResult<QueryResult<'a, OUT>> {
     query.validate()?;
+    if OUT == 0 {
+        return Err(AuditError::CapacityExceeded);
+    }
     if !query.evaluate_access(access).is_allowed() {
         return Err(AuditError::AccessDenied);
     }
@@ -445,13 +451,13 @@ impl<'a> ForensicBundle<'a> {
 
     /// Validates proof and bounded string metadata.
     pub const fn validate(self) -> AuditResult<()> {
-        if self.source_image_id.is_empty() || self.build_id.is_empty() {
-            return Err(AuditError::MissingField);
+        if let Err(error) = validate_audit_label(self.source_image_id) {
+            return Err(error);
         }
-        if self.source_image_id.len() > MAX_AUDIT_LABEL_LEN
-            || self.build_id.len() > MAX_AUDIT_LABEL_LEN
-            || self.operator_notes.len() > MAX_OPERATOR_NOTES_LEN
-        {
+        if let Err(error) = validate_audit_label(self.build_id) {
+            return Err(error);
+        }
+        if self.operator_notes.len() > MAX_OPERATOR_NOTES_LEN {
             return Err(AuditError::FieldTooLong);
         }
         if matches!(self.redaction, RedactionState::UnredactedSensitive) {

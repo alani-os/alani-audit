@@ -1,0 +1,130 @@
+{
+  "schema_version": "alani.audit.v1",
+  "repository": "alani-audit",
+  "version": "0.1.0",
+  "modules": [
+    "event",
+    "sink",
+    "hash_chain",
+    "query"
+  ],
+  "features": [
+    "events",
+    "append_only_sink",
+    "hash_chain",
+    "query",
+    "forensic_bundle"
+  ],
+  "operations": [
+    {
+      "operation": "append",
+      "mutates_state": true,
+      "audit_required": true,
+      "tamper_evident": true,
+      "requires_trace": false
+    },
+    {
+      "operation": "flush",
+      "mutates_state": true,
+      "audit_required": false,
+      "tamper_evident": false,
+      "requires_trace": false
+    },
+    {
+      "operation": "seal",
+      "mutates_state": true,
+      "audit_required": true,
+      "tamper_evident": true,
+      "requires_trace": false
+    },
+    {
+      "operation": "verify",
+      "mutates_state": false,
+      "audit_required": false,
+      "tamper_evident": true,
+      "requires_trace": false
+    },
+    {
+      "operation": "query",
+      "mutates_state": false,
+      "audit_required": true,
+      "tamper_evident": false,
+      "requires_trace": false
+    },
+    {
+      "operation": "export_bundle",
+      "mutates_state": false,
+      "audit_required": true,
+      "tamper_evident": true,
+      "requires_trace": false
+    }
+  ],
+  "event_kinds": [
+    "unknown",
+    "security_denial",
+    "capability_derivation",
+    "device_open",
+    "memory_share",
+    "model_inference",
+    "corpus_import",
+    "release_packaging",
+    "ci_waiver",
+    "audit_query",
+    "audit_verification",
+    "task_lifecycle",
+    "storage_mutation",
+    "policy_decision"
+  ],
+  "audit_critical_event_kinds": [
+    "security_denial",
+    "capability_derivation",
+    "device_open",
+    "memory_share",
+    "model_inference",
+    "corpus_import",
+    "release_packaging",
+    "ci_waiver",
+    "audit_query",
+    "audit_verification",
+    "task_lifecycle",
+    "storage_mutation",
+    "policy_decision"
+  ],
+  "decisions": ["allow", "deny", "not_applicable"],
+  "statuses": ["started", "succeeded", "failed", "denied"],
+  "data_classes": ["public", "operational", "sensitive", "secret"],
+  "redaction_states": [
+    "public",
+    "operational",
+    "sensitive_redacted",
+    "secret_redacted",
+    "unredacted_sensitive"
+  ],
+  "digest_algorithms": ["fixture", "external"],
+  "sink_modes": ["strict", "recovery"],
+  "sink_states": ["open", "recovery", "sealed", "closed"],
+  "query_denial_reasons": [
+    "missing_read_authority",
+    "sensitive_data",
+    "secret_data",
+    "security_denial_filter"
+  ],
+  "required_event_fields": [
+    "event_id",
+    "sequence",
+    "previous_hash",
+    "timestamp_or_counter",
+    "principal",
+    "operation",
+    "resource",
+    "decision",
+    "status",
+    "redaction"
+  ],
+  "limits": {
+    "max_label_len": 128,
+    "max_query_results": 128,
+    "max_operator_notes_len": 512,
+    "hash_bytes": 32
+  }
+}

@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Alani Audit Catalog",
+  "description": "Machine-readable schema metadata for alani.audit.v1 audit contracts.",
+  "x-alani-schema-version": "alani.audit.v1",
+  "x-alani-repository": "alani-audit",
+  "x-alani-modules": [
+    "event",
+    "sink",
+    "hash_chain",
+    "query"
+  ],
+  "x-alani-features": [
+    "events",
+    "append_only_sink",
+    "hash_chain",
+    "query",
+    "forensic_bundle"
+  ],
+  "x-alani-event-kinds": [
+    "unknown",
+    "security_denial",
+    "capability_derivation",
+    "device_open",
+    "memory_share",
+    "model_inference",
+    "corpus_import",
+    "release_packaging",
+    "ci_waiver",
+    "audit_query",
+    "audit_verification",
+    "task_lifecycle",
+    "storage_mutation",
+    "policy_decision"
+  ],
+  "x-alani-audit-critical-event-kinds": [
+    "security_denial",
+    "capability_derivation",
+    "device_open",
+    "memory_share",
+    "model_inference",
+    "corpus_import",
+    "release_packaging",
+    "ci_waiver",
+    "audit_query",
+    "audit_verification",
+    "task_lifecycle",
+    "storage_mutation",
+    "policy_decision"
+  ],
+  "x-alani-decisions": [
+    "allow",
+    "deny",
+    "not_applicable"
+  ],
+  "x-alani-statuses": [
+    "started",
+    "succeeded",
+    "failed",
+    "denied"
+  ],
+  "x-alani-data-classes": [
+    "public",
+    "operational",
+    "sensitive",
+    "secret"
+  ],
+  "x-alani-redaction-states": [
+    "public",
+    "operational",
+    "sensitive_redacted",
+    "secret_redacted",
+    "unredacted_sensitive"
+  ],
+  "x-alani-digest-algorithms": [
+    "fixture",
+    "external"
+  ],
+  "x-alani-sink-modes": [
+    "strict",
+    "recovery"
+  ],
+  "x-alani-sink-states": [
+    "open",
+    "recovery",
+    "sealed",
+    "closed"
+  ],
+  "x-alani-query-denial-reasons": [
+    "missing_read_authority",
+    "sensitive_data",
+    "secret_data",
+    "security_denial_filter"
+  ],
+  "x-alani-operations": [
+    "append",
+    "flush",
+    "seal",
+    "verify",
+    "query",
+    "export_bundle"
+  ],
+  "x-alani-required-event-fields": [
+    "event_id",
+    "sequence",
+    "previous_hash",
+    "timestamp_or_counter",
+    "principal",
+    "operation",
+    "resource",
+    "decision",
+    "status",
+    "redaction"
+  ]
+}
